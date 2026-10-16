@@ -189,6 +189,7 @@ function leadership_admin_columns(array $columns): array
     $new['leadership_category']      = __('Category', 'sccc');
     $new['leadership_display_order'] = __('Order', 'sccc');
     $new['leadership_positions']     = __('Position(s)', 'sccc');
+    $new['leadership_status']        = __('Status', 'sccc');
     $new['date']                     = $columns['date'] ?? __('Date', 'sccc');
 
     return $new;
@@ -211,6 +212,11 @@ function leadership_admin_column_render(string $column, int $post_id): void
 
     if ($column === 'leadership_positions') {
         echo leadership_positions_as_pills($post_id);
+        return;
+    }
+
+    if ($column === 'leadership_status') {
+        echo leadership_status_as_pill($post_id);
         return;
     }
 }
@@ -257,6 +263,34 @@ function leadership_display_order_as_pill(int $post_id): string
         '<span class="sccc-pill is-order">%s</span>',
         esc_html((string) (int) $value)
     );
+}
+
+/**
+ * Render the Active / Former status as a pill.
+ *
+ * Entries saved before the status field existed have no value and show as
+ * Active.
+ */
+function leadership_status_as_pill(int $post_id): string
+{
+    $former = \App\Support\Leadership\Leaders::isFormer($post_id);
+
+    if (!$former) {
+        return '<span class="sccc-pill is-status-active">' . esc_html__('Active', 'sccc') . '</span>';
+    }
+
+    $label = __('Former', 'sccc');
+    $ended = (string) get_post_meta($post_id, \App\Support\Leadership\Leaders::TERM_END_FIELD, true);
+
+    if ($ended !== '') {
+        $date = \DateTimeImmutable::createFromFormat('!Ymd', $ended, wp_timezone());
+
+        if ($date) {
+            $label .= ' · ' . wp_date('M Y', $date->getTimestamp(), wp_timezone());
+        }
+    }
+
+    return '<span class="sccc-pill is-status-former">' . esc_html($label) . '</span>';
 }
 
 /**
@@ -447,6 +481,16 @@ function leadership_admin_pill_styles(): void
             background:rgba(168,85,247,.12);
             border-color:rgba(168,85,247,.26);
             color:#581c87;
+        }
+        .sccc-pill.is-status-active{
+            background:rgba(34,197,94,.10);
+            border-color:rgba(34,197,94,.22);
+            color:#14532d;
+        }
+        .sccc-pill.is-status-former{
+            background:rgba(100,116,139,.12);
+            border-color:rgba(100,116,139,.26);
+            color:#334155;
         }
     </style>';
 }

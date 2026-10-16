@@ -4,7 +4,9 @@
  * Minutes module:
  * - CPT: minutes
  * - Taxonomy: meeting_type (Board / Committee / Membership)
- * - Editor UI: ACF radio in sidebar (single-select), synced to taxonomy
+ * - Editor UI: ACF radio in the Overview tab (single-select), synced to taxonomy
+ * - Leadership-linked attendance, snapshots, validation, auto title and
+ *   carry-forward live in App\Support\Minutes\MinutesEditor
  * - Hide native taxonomy panel in Gutenberg (so no checkbox/tag UI)
  */
 
@@ -34,6 +36,9 @@ add_filter('acf/load_value/name=' . MINUTES_ACF_MEETING_TYPE_FIELD, __NAMESPACE_
 
 // Admin UX tweaks.
 add_filter('enter_title_here', __NAMESPACE__ . '\\minutes_title_placeholder', 10, 2);
+
+// Leadership-linked attendance + save behaviour.
+\App\Support\Minutes\MinutesEditor::boot();
 
 /**
  * CPT registration.
@@ -177,5 +182,5 @@ function load_meeting_type_from_taxonomy($value, $post_id, $field)
 function minutes_title_placeholder(string $title, \WP_Post $post): string
 {
   if ($post->post_type !== MINUTES_CPT) return $title;
-  return __('Example: Board Meeting — January 2026', 'sccc');
+  return __('Leave blank to use meeting type + date, e.g. Board Meeting — January 15, 2026', 'sccc');
 }

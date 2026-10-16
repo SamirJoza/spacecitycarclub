@@ -26,6 +26,7 @@
  *   3) Board Member
  *   4) Committee
  * - Empty categories are skipped.
+ * - Entries marked Former (leadership_status) are skipped.
  * - Leadership Team and Officer entries sort by `leadership_display_order`.
  * - Board Member and Committee entries sort alphabetically by visible name.
  *
@@ -47,6 +48,7 @@
 
 namespace App\Blocks;
 
+use App\Support\Leadership\Leaders;
 use Log1x\AcfComposer\Block;
 use Log1x\AcfComposer\Builder;
 use WP_Post;
@@ -597,6 +599,8 @@ class LeadershipBand extends Block
                     'terms'    => [(int) $term->term_id],
                 ],
             ],
+            // Former leaders are hidden; entries without a status are Active.
+            'meta_query'             => Leaders::activeMetaQuery(),
         ]);
 
         if (!$query->have_posts()) {
@@ -730,79 +734,12 @@ class LeadershipBand extends Block
      * 1) Leadership CPT image override
      * 2) Linked user avatar / Gravatar / local avatar
      * 3) WordPress initials avatar fallback
+     *
+     * Shared with the Minutes module via Leaders::avatarUrl().
      */
     private function avatarUrl(int $postId, int $userId): string
     {
-        $override = function_exists('get_field')
-            ? get_field('leadership_photo_override', $postId)
-            : null;
-
-        $overrideUrl = $this->imageValueToUrl($override);
-
-        if ($overrideUrl !== '') {
-            return $overrideUrl;
-        }
-
-        if ($userId > 0) {
-            $avatar = get_avatar_url($userId, [
-                'size'    => 192,
-                'default' => 'initials',
-            ]);
-
-            if (is_string($avatar) && $avatar !== '') {
-                return $avatar;
-            }
-        }
-
-        $fallback = get_avatar_url(0, [
-            'size'          => 192,
-            'default'       => 'initials',
-            'force_default' => true,
-        ]);
-
-        return is_string($fallback) ? $fallback : '';
-    }
-
-    /**
-     * Convert an ACF image value into a URL.
-     */
-    private function imageValueToUrl($image): string
-    {
-        if (is_array($image)) {
-            if (!empty($image['sizes']['thumbnail'])) {
-                return esc_url_raw((string) $image['sizes']['thumbnail']);
-            }
-
-            if (!empty($image['url'])) {
-                return esc_url_raw((string) $image['url']);
-            }
-
-            if (!empty($image['ID'])) {
-                $url = wp_get_attachment_image_url((int) $image['ID'], 'thumbnail');
-
-                return is_string($url) ? $url : '';
-            }
-
-            if (!empty($image['id'])) {
-                $url = wp_get_attachment_image_url((int) $image['id'], 'thumbnail');
-
-                return is_string($url) ? $url : '';
-            }
-
-            return '';
-        }
-
-        if (is_numeric($image)) {
-            $url = wp_get_attachment_image_url((int) $image, 'thumbnail');
-
-            return is_string($url) ? $url : '';
-        }
-
-        if (is_string($image) && filter_var($image, FILTER_VALIDATE_URL)) {
-            return esc_url_raw($image);
-        }
-
-        return '';
+        return Leaders::avatarUrl($postId, $userId, 192);
     }
 
     /**

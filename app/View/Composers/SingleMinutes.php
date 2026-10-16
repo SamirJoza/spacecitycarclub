@@ -2,6 +2,7 @@
 
 namespace App\View\Composers;
 
+use App\Support\Minutes\MinutesRecord;
 use Roots\Acorn\View\Composer;
 use WP_Post;
 
@@ -25,6 +26,15 @@ use WP_Post;
  * - motions
  * - action_items
  * - attachments
+ *
+ * LEADERSHIP-LINKED DATA (see App\Support\Minutes\MinutesRecord)
+ * -----------------------------------------------------------------------------
+ * - Board/Committee attendees selected from Leadership show name + role as
+ *   saved with the minutes and a live photo; absent list + quorum included.
+ * - Minutes saved before that existed keep the typed attendee rows exactly
+ *   as before (initials pills).
+ * - Presided by / Recorded by, motion movers/seconders, vote counts and
+ *   leader owners on action items show only when filled.
  */
 class SingleMinutes extends Composer
 {
@@ -115,6 +125,12 @@ class SingleMinutes extends Composer
         /**
          * Structured ACF fields — previously missing in UI
          */
+        /**
+         * Presided by / Recorded by (Leadership IDs → saved name + role)
+         */
+        $presided_by = MinutesRecord::personLabel($post->ID, get_post_meta($post->ID, 'presided_by', true));
+        $recorded_by = MinutesRecord::personLabel($post->ID, get_post_meta($post->ID, 'recorded_by', true));
+
         $motions      = function_exists('get_field') ? (get_field('motions', $post->ID) ?: []) : [];
         $action_items = function_exists('get_field') ? (get_field('action_items', $post->ID) ?: []) : [];
         $attachments  = function_exists('get_field') ? (get_field('attachments', $post->ID) ?: []) : [];
@@ -144,6 +160,8 @@ class SingleMinutes extends Composer
             'meeting_date'     => $meeting_date_label,
             'meeting_date_raw' => $meeting_date_raw,
             'location'         => $location,
+            'presided_by'      => $presided_by,
+            'recorded_by'      => $recorded_by,
 
             'recap_summary'    => $recap_summary,
 
@@ -152,8 +170,8 @@ class SingleMinutes extends Composer
             'official_pdf_url' => $official_pdf_url,
             'attachments'      => $this->mapAttachments($attachments),
 
-            'motions'          => $this->mapMotions($motions),
-            'action_items'     => $this->mapActionItems($action_items),
+            'motions'          => $this->mapMotions($motions, $post->ID),
+            'action_items'     => $this->mapActionItems($action_items, $post->ID),
 
             'content'          => apply_filters('the_content', $post->post_content),
 
@@ -172,6 +190,36 @@ class SingleMinutes extends Composer
                 'label' => $count > 0 ? ($count . ' attendees') : '',
                 'count' => $count,
                 'names' => [],
+            ];
+        }
+
+        if (in_array($type_slug, ['board', 'committee'], true) && MinutesRecord::hasLeaderAttendance($post_id)) {
+            $names = [];
+
+            foreach (MinutesRecord::attendees($post_id, 64) as $person) {
+                $names[] = [
+                    'name'         => $person['name'],
+                    'role'         => $person['role'],
+                    'initials'     => $this->getInitials($person['name']),
+                    'avatar_color' => $this->getAvatarColor($person['name']),
+                    'avatar_url'   => (string) ($person['avatar_url'] ?? ''),
+                ];
+            }
+
+            $roll = MinutesRecord::roll($post_id);
+
+            return [
+                'type'   => $type_slug,
+                'label'  => '',
+                'count'  => count($names),
+                'names'  => $names,
+                'absent' => $roll['absent'] ?? [],
+                'quorum' => ($roll && $roll['group_size'] > 0) ? [
+                    'present'  => $roll['present_in_group'],
+                    'size'     => $roll['group_size'],
+                    'required' => $roll['quorum_required'],
+                    'met'      => (bool) $roll['quorum_met'],
+                ] : null,
             ];
         }
 
@@ -319,7 +367,7 @@ class SingleMinutes extends Composer
         return $out;
     }
 
-    protected function mapMotions($rows): array
+    protected function mapMotions($rows, int $post_id = 0): array
     {
         if (!is_array($rows) || empty($rows)) return [];
 
@@ -327,18 +375,47 @@ class SingleMinutes extends Composer
         foreach ($rows as $row) {
             $outcome = (string) ($row['outcome'] ?? 'info');
 
+            $moved_by = !empty($row['moved_by_leader'])
+                ? MinutesRecord::personName($post_id, $row['moved_by_leader'])
+                : trim((string) ($row['moved_by_text'] ?? ''));
+
+            $seconded_by = !empty($row['seconded_by_leader'])
+                ? MinutesRecord::personName($post_id, $row['seconded_by_leader'])
+                : trim((string) ($row['seconded_by_text'] ?? ''));
+
             $out[] = [
                 'text'          => (string) ($row['motion_text'] ?? ''),
                 'outcome'       => $outcome,
                 'outcome_label' => $this->labelOutcome($outcome),
                 'notes'         => (string) ($row['notes'] ?? ''),
+                'moved_by'      => $moved_by,
+                'seconded_by'   => $seconded_by,
+                'votes'         => $this->voteLabel($row),
             ];
         }
 
         return $out;
     }
 
-    protected function mapActionItems($rows): array
+    /**
+     * "For 5 · Against 0 · Abstain 1" — only when at least one count is set.
+     */
+    protected function voteLabel(array $row): string
+    {
+        $parts = [];
+
+        foreach (['votes_for' => 'For', 'votes_against' => 'Against', 'votes_abstain' => 'Abstain'] as $key => $label) {
+            $value = $row[$key] ?? '';
+
+            if ($value !== '' && $value !== null && is_numeric($value)) {
+                $parts[] = $label . ' ' . (int) $value;
+            }
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    protected function mapActionItems($rows, int $post_id = 0): array
     {
         if (!is_array($rows) || empty($rows)) return [];
 
@@ -354,7 +431,9 @@ class SingleMinutes extends Composer
 
             $out[] = [
                 'task'         => (string) ($row['task'] ?? ''),
-                'owner'        => (string) ($row['owner'] ?? ''),
+                'owner'        => !empty($row['owner_leader'])
+                    ? (MinutesRecord::personName($post_id, $row['owner_leader']) ?: (string) ($row['owner'] ?? ''))
+                    : (string) ($row['owner'] ?? ''),
                 'due'          => $due_label,
                 'status'       => $status,
                 'status_label' => $this->labelActionStatus($status),

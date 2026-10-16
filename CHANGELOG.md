@@ -14,6 +14,27 @@ Format below is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1
 
 ---
 
+## [1.43] - 2026-10-15
+
+### Added
+
+- **Minutes attendance from Leadership** (`app/Fields/Minutes.php`, `app/Support/Minutes/MinutesEditor.php` + `MinutesRecord.php`, new): Board and Committee minutes now record attendees by ticking "Leaders Present" instead of typing names. Name and role (without "Founder") are copied into the minutes on save and kept on later re-saves, so old minutes stay historically accurate when roles change. Optional per-meeting role overrides. Board lists hide Committee-only leaders; Committee lists show Committee members first. Membership minutes keep a total count only.
+- **Absent list and quorum** on Board/Committee minutes, captured at save time from the active members of that body (Board: Leadership Team, Officer, Board Member; Committee: Committee). Quorum defaults to a majority; adjustable via `sccc/minutes/quorum_required` and `sccc/minutes/group_categories`.
+- **Presided By / Recorded By** on all minutes (Recorded By defaults to the active Secretary), **Moved / Seconded By** and vote counts on motions (leader selector for Board/Committee, text for Membership), and a leader selector for action item owners.
+- **Carry forward open action items** from the previous meeting of the same type.
+- **Auto title**: minutes saved without a title get "Board Meeting — January 15, 2026" from type + date.
+- **Leadership status** (`app/Fields/Leadership.php`): Active / Former plus optional "Term Ended" date and a Status admin column. Former leaders are hidden from the Leadership block and new minutes; entries without a status count as Active.
+
+### Changed
+
+- Meeting Type moved from the sidebar into the Minutes Overview tab (same field name; taxonomy remains the source of truth) so attendance fields show/hide by type.
+- Attendee pills on single minutes show the leader photo (Leadership photo override → user image/Gravatar → initials). Photo logic is shared with the Leadership block via `app/Support/Leadership/Leaders.php`.
+- Existing minutes are unchanged: the typed Attendees repeater and Owner text stay registered and render exactly as before when no leaders are selected; the repeater only shows in the editor when it has rows.
+
+### Removed
+
+- `app/Support/CPT/LeadershipPositionExclusivity.php` (validated a field and taxonomy constant that no longer exist).
+
 ## [1.42] - 2026-10-14
 
 ### Changed

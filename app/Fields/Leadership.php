@@ -11,7 +11,7 @@
  * - The Leadership edit screen should stay simple and focused.
  * - This field group keeps only the pieces currently needed:
  *   linked user, leadership category, custom position text, display order,
- *   profile image override, and bio override.
+ *   active/former status, profile image override, and bio override.
  *
  * Important implementation notes:
  * - The taxonomy field still writes to the taxonomy slug `leadership_group`
@@ -120,6 +120,43 @@ class Leadership extends Field
                 'width' => '33',
             ],
         ]);
+
+        /**
+         * Status: Active / Former.
+         *
+         * Why this exists:
+         * - People step down, but their Leadership entry is still referenced by
+         *   older meeting minutes. Marking them Former (instead of deleting the
+         *   entry) hides them from the Leadership Band block and from the
+         *   attendee selector on new minutes, while old minutes keep working.
+         * - Entries saved before this field existed have no value and are
+         *   treated as Active.
+         */
+        $fields->addButtonGroup('leadership_status', [
+            'label'         => __('Status', 'sccc'),
+            'instructions'  => __('Former leaders are hidden from the Leadership block and from new meeting minutes.', 'sccc'),
+            'choices'       => [
+                'active' => __('Active', 'sccc'),
+                'former' => __('Former', 'sccc'),
+            ],
+            'default_value' => 'active',
+            'return_format' => 'value',
+            'layout'        => 'horizontal',
+            'wrapper'       => [
+                'width' => '33',
+            ],
+        ]);
+
+        $fields->addDatePicker('leadership_term_end', [
+            'label'          => __('Term Ended', 'sccc'),
+            'instructions'   => __('Optional. When this person stepped down.', 'sccc'),
+            'required'       => 0,
+            'display_format' => 'F j, Y',
+            'return_format'  => 'Y-m-d',
+            'wrapper'        => [
+                'width' => '33',
+            ],
+        ])->conditional('leadership_status', '==', 'former');
 
         /**
          * Custom position titles.
