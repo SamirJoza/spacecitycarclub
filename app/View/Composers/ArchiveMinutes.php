@@ -2,6 +2,7 @@
 
 namespace App\View\Composers;
 
+use App\Support\Minutes\MinutesRecord;
 use Roots\Acorn\View\Composer;
 use WP_Post;
 use WP_Query;
@@ -268,8 +269,20 @@ class ArchiveMinutes extends Composer
             return $count > 0 ? ($count . ' attendees') : '';
         }
 
+        if (in_array($type_slug, ['board', 'committee'], true) && MinutesRecord::hasLeaderAttendance($post_id)) {
+            $names = [];
+
+            foreach (MinutesRecord::attendees($post_id) as $person) {
+                $names[] = $person['role'] !== ''
+                    ? $person['name'] . ' (' . $person['role'] . ')'
+                    : $person['name'];
+            }
+
+            return implode(', ', $names);
+        }
+
         if (in_array($type_slug, ['board', 'committee'], true)) {
-            // For board/committee, return names and positions instead of count
+            // Older minutes: typed names and positions
             $rows = function_exists('get_field') ? (get_field('attendees', $post_id) ?: []) : [];
             if (!is_array($rows) || empty($rows)) {
                 return '';

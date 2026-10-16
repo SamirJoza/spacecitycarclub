@@ -502,7 +502,6 @@ require_once get_theme_file_path('app/Support/CPT/sponsors.php');
 require_once get_theme_file_path('app/Support/CPT/minutes.php');
 require_once get_theme_file_path('app/Support/CPT/leadership.php');
 require_once get_theme_file_path('app/Support/CPT/LeadershipMetaBoxes.php');
-require_once get_theme_file_path('app/Support/CPT/LeadershipPositionExclusivity.php');
 require_once get_theme_file_path('app/Support/CPT/Faq.php');
 require_once get_theme_file_path('app/Support/CPT/TestimonialPostType.php');
 

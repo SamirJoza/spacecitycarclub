@@ -225,6 +225,20 @@
                   <span class="text-sm font-medium">{{ $minutesSingle['location'] }}</span>
                 </div>
               @endif
+
+              @if (!empty($minutesSingle['presided_by']))
+                <div class="flex items-center gap-2">
+                  <span class="{{ $msIcon }} text-lg" aria-hidden="true">gavel</span>
+                  <span class="text-sm font-medium">Presided by {{ $minutesSingle['presided_by'] }}</span>
+                </div>
+              @endif
+
+              @if (!empty($minutesSingle['recorded_by']))
+                <div class="flex items-center gap-2">
+                  <span class="{{ $msIcon }} text-lg" aria-hidden="true">edit_note</span>
+                  <span class="text-sm font-medium">Recorded by {{ $minutesSingle['recorded_by'] }}</span>
+                </div>
+              @endif
             </div>
           </div>
 
@@ -280,9 +294,19 @@
                 @elseif (!empty($minutesSingle['attendance']['names']))
                   @foreach ($minutesSingle['attendance']['names'] as $attendee)
                     <div class="minutes-attendee-pill flex h-10 items-center gap-x-3 rounded-full bg-slate-100 dark:bg-slate-800 pl-2 pr-4 ring-1 ring-inset ring-slate-200 dark:ring-slate-700">
-                      <div class="size-7 rounded-full {{ $attendee['avatar_color'] }} flex items-center justify-center text-[10px] text-white font-bold">
-                        {{ $attendee['initials'] }}
-                      </div>
+                      @if (!empty($attendee['avatar_url']))
+                        <img
+                          src="{{ $attendee['avatar_url'] }}"
+                          alt=""
+                          class="size-7 rounded-full object-cover"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      @else
+                        <div class="size-7 rounded-full {{ $attendee['avatar_color'] }} flex items-center justify-center text-[10px] text-white font-bold">
+                          {{ $attendee['initials'] }}
+                        </div>
+                      @endif
                       <p class="minutes-attendee-name text-sm font-semibold text-slate-900 dark:text-white">
                         {{ $attendee['name'] }}
                         @if (!empty($attendee['role']))
@@ -295,6 +319,30 @@
                   @endforeach
                 @endif
               </div>
+
+              @if (!empty($minutesSingle['attendance']['absent']) || !empty($minutesSingle['attendance']['quorum']))
+                <div class="border-t border-slate-100 dark:border-slate-800 px-6 py-4 flex flex-col gap-2 text-sm text-slate-600 dark:text-slate-400">
+                  @if (!empty($minutesSingle['attendance']['absent']))
+                    <p>
+                      <span class="font-semibold text-slate-900 dark:text-white">Absent:</span>
+                      {{ implode(', ', $minutesSingle['attendance']['absent']) }}
+                    </p>
+                  @endif
+
+                  @if (!empty($minutesSingle['attendance']['quorum']))
+                    @php $quorum = $minutesSingle['attendance']['quorum']; @endphp
+                    <p class="flex items-center gap-2">
+                      <span class="{{ $msIcon }} text-lg {{ $quorum['met'] ? '!text-emerald-500' : '!text-amber-500' }}" aria-hidden="true">
+                        {{ $quorum['met'] ? 'check_circle' : 'error' }}
+                      </span>
+                      <span>
+                        {{ $quorum['met'] ? 'Quorum present' : 'Quorum not present' }}
+                        ({{ $quorum['present'] }} of {{ $quorum['size'] }} members; {{ $quorum['required'] }} required)
+                      </span>
+                    </p>
+                  @endif
+                </div>
+              @endif
             </section>
           @endif
 
@@ -340,6 +388,20 @@
                         {{ $motion['outcome_label'] }}
                       </span>
                     </div>
+
+                    @if (!empty($motion['moved_by']) || !empty($motion['seconded_by']) || !empty($motion['votes']))
+                      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                        @if (!empty($motion['moved_by']))
+                          <span>Moved by: <span class="font-medium">{{ $motion['moved_by'] }}</span></span>
+                        @endif
+                        @if (!empty($motion['seconded_by']))
+                          <span>Seconded by: <span class="font-medium">{{ $motion['seconded_by'] }}</span></span>
+                        @endif
+                        @if (!empty($motion['votes']))
+                          <span>Vote: <span class="font-medium">{{ $motion['votes'] }}</span></span>
+                        @endif
+                      </div>
+                    @endif
 
                     @if (!empty($motion['notes']))
                       <div class="mt-3 text-sm text-slate-600 dark:text-slate-400">
