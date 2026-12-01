@@ -29,6 +29,9 @@
     "Bottles & Tumblers".
   - Keeps Blade escaping active for display text by decoding first, then
     outputting with {{ }}.
+  - Shows a "Members only" chip on member-only products for non-members
+    (ProductAccess::isMemberOnlyBlocked(); the button label comes from
+    ProductAccess::filterAddToCartText()).
 
   Important:
   - WooCommerce still decides the product URL, add-to-cart URL, button label,
@@ -113,6 +116,7 @@
   $isOnSale = false;
   $productClassAttribute = 'class="product sccc-product-card"';
   $addToCartHtml = '';
+  $isMemberOnlyBlocked = false;
 
   if ($isValidProduct) {
       $productId = (int) $product->get_id();
@@ -120,6 +124,13 @@
       $productTitle = $displayText($product->get_name() ?: get_the_title($productId));
       $productPrice = (string) $product->get_price_html();
       $isOnSale = (bool) $product->is_on_sale();
+
+      /*
+       * Member-only product seen by a non-member: show a "Members only" chip.
+       * The button label comes from ProductAccess::filterAddToCartText().
+       */
+      $isMemberOnlyBlocked = class_exists(\App\Support\Woo\ProductAccess::class)
+          && \App\Support\Woo\ProductAccess::isMemberOnlyBlocked($productId);
 
       /*
        * Capture WooCommerce's product class output.
@@ -334,6 +345,13 @@
       @if ($isOnSale)
         <span class="sccc-product-card__badge">
           {{ esc_html__('Sale', 'woocommerce') }}
+        </span>
+      @endif
+
+      @if ($isMemberOnlyBlocked)
+        <span class="sccc-product-card__badge sccc-product-card__badge--members">
+          <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+          {{ __('Members only', 'sccc') }}
         </span>
       @endif
 

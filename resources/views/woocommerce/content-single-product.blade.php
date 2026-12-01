@@ -27,7 +27,10 @@
   - This file does not change product prices.
   - This file does not modify Printify product data.
   - This file does not replace checkout/cart logic.
-  - This file does not hide member-only products.
+  - This file does not hide member-only products. For non-members viewing a
+    member-only product, the add-to-cart form is replaced with the members-only
+    note (partials/member-only-notice); purchase itself is blocked in
+    app/Support/Woo/ProductAccess.php.
   - The single product page wrapper/container belongs in:
     resources/views/woocommerce/single-product.blade.php
 --}}
@@ -547,17 +550,31 @@
                 </div>
               @endif
 
+              @php
+                /*
+                 * Member-only product viewed by a non-member: show the
+                 * members-only note instead of the cart/variation form.
+                 */
+                $memberOnlyNotice = class_exists(\App\Support\Woo\ProductAccess::class)
+                    ? \App\Support\Woo\ProductAccess::memberOnlyNoticeFor($productId)
+                    : null;
+              @endphp
+
               <div class="sccc-product-single__cart">
-                @php
-                  /*
-                   * Render only WooCommerce's native add-to-cart form.
-                   *
-                   * Why:
-                   * This preserves the variation engine while avoiding duplicate
-                   * default summary output.
-                   */
-                  woocommerce_template_single_add_to_cart();
-                @endphp
+                @if ($memberOnlyNotice)
+                  @include('woocommerce.partials.member-only-notice', ['notice' => $memberOnlyNotice])
+                @else
+                  @php
+                    /*
+                     * Render only WooCommerce's native add-to-cart form.
+                     *
+                     * Why:
+                     * This preserves the variation engine while avoiding duplicate
+                     * default summary output.
+                     */
+                    woocommerce_template_single_add_to_cart();
+                  @endphp
+                @endif
               </div>
 
               <div class="sccc-product-single__meta">

@@ -6,19 +6,36 @@
  * Space City Car Club WooCommerce product access rules.
  *
  * Purpose:
- * - Product tags with slug "sccc-member" or "member" are visible/purchasable only by users with the "sccc_member" role.
- * - Product tags with slug "sccc-supporter" or "supporter" are visible/purchasable only by guests and normal WooCommerce shoppers.
+ * - Product tags with slug "sccc-member" or "member" mark member-only products.
+ *   Everyone can see them (shop, search, blocks, related products, direct URL),
+ *   but only users with the "sccc_member" role can buy them. Everyone else gets
+ *   a "Members only" button label and, on the product page, a note asking them
+ *   to sign in, join or renew instead of the add-to-cart form.
+ * - Product tags with slug "sccc-supporter" or "supporter" are visible/purchasable
+ *   only by guests and normal WooCommerce shoppers (hidden from members).
  * - Products without either access tag are visible/purchasable by everyone.
+ *
+ * Two separate rules:
+ * - canViewProduct()                 → drives every hiding layer (queries, SQL,
+ *                                      Store API, related products, direct URL).
+ * - isProductAllowedForCurrentUser() → drives every purchase layer
+ *                                      (is_purchasable, add-to-cart validation,
+ *                                      cart check). Purchase stays enforced on the
+ *                                      server, so a hand-built add-to-cart URL or a
+ *                                      Store API call still cannot buy the item.
  *
  * Notes:
  * - Categories remain clean for store navigation.
  * - Tags are used as internal access-control flags.
  * - Logged-in WooCommerce customers are NOT considered members unless they have the "sccc_member" role.
+ * - The members-only note copy and the sign-up page live in
+ *   Theme Settings → Shop Settings (App\Options\ShopSettings).
  * - This file auto-registers once it is loaded with require_once.
  */
 
 namespace App\Support\Woo;
 
+use App\Options\ShopSettings;
 use WP_Post;
 use WP_Query;
 use WP_REST_Request;
@@ -123,6 +140,16 @@ final class ProductAccess
 
         add_filter('woocommerce_add_to_cart_validation', [self::class, 'validateAddToCart'], 20, 6);
         add_action('woocommerce_check_cart_items', [self::class, 'validateCartItems'], 20);
+
+        /*
+         * Member-only products shown to non-members: replace WooCommerce's
+         * "Read more" fallback label with "Members only". Covers the theme's
+         * shop cards and the Product Collection block (Store API uses the same
+         * add_to_cart_text()). The link itself already points to the product
+         * page because the product is not purchasable.
+         */
+        add_filter('woocommerce_product_add_to_cart_text', [self::class, 'filterAddToCartText'], 20, 2);
+        add_filter('woocommerce_product_add_to_cart_description', [self::class, 'filterAddToCartDescription'], 20, 2);
 
         /*
          * Store API response safety net for WooCommerce Blocks/Product Collection output.
@@ -299,7 +326,7 @@ final class ProductAccess
                 continue;
             }
 
-            if (self::isProductAllowedForCurrentUser((int) $post->ID)) {
+            if (self::canViewProduct((int) $post->ID)) {
                 $filtered[] = $post;
             }
         }
@@ -341,7 +368,7 @@ final class ProductAccess
                 return true;
             }
 
-            return self::isProductAllowedForCurrentUser((int) $item['id']);
+            return self::canViewProduct((int) $item['id']);
         });
 
         $response->set_data(array_values($filtered));
@@ -350,7 +377,7 @@ final class ProductAccess
     }
 
     /**
-     * Hide restricted products from WooCommerce loops/cards.
+     * Hide products the current user may not see from WooCommerce loops/cards.
      */
     public static function filterProductVisibility(bool $visible, int $productId): bool
     {
@@ -358,11 +385,11 @@ final class ProductAccess
             return false;
         }
 
-        return self::isProductAllowedForCurrentUser($productId);
+        return self::canViewProduct($productId);
     }
 
     /**
-     * Remove restricted products from related products, upsells, and cross-sells.
+     * Remove hidden products from related products, upsells, and cross-sells.
      *
      * @param array<int> $productIds
      * @param mixed ...$args
@@ -377,7 +404,7 @@ final class ProductAccess
 
         $filtered = array_filter(
             $productIds,
-            static fn ($productId): bool => self::isProductAllowedForCurrentUser((int) $productId)
+            static fn ($productId): bool => self::canViewProduct((int) $productId)
         );
 
         return array_values($filtered);
@@ -483,7 +510,12 @@ final class ProductAccess
             return;
         }
 
-        if (self::isProductAllowedForCurrentUser((int) $productId)) {
+        /*
+         * Member-only products stay viewable for everyone (the template shows
+         * the members-only note instead of the cart form). Only products the
+         * user may not even see (supporter items for members) redirect.
+         */
+        if (self::canViewProduct((int) $productId)) {
             return;
         }
 
@@ -500,7 +532,180 @@ final class ProductAccess
     }
 
     /**
-     * Determines whether the product should be visible/purchasable for the current user.
+     * Button label for member-only products the current user cannot buy.
+     *
+     * @param mixed $product
+     */
+    public static function filterAddToCartText(string $text, $product = null): string
+    {
+        $productId = self::getProductIdFromMixedProduct($product);
+
+        if (! $productId || ! self::isMemberOnlyBlocked($productId)) {
+            return $text;
+        }
+
+        return __('Members only', 'sccc');
+    }
+
+    /**
+     * Screen-reader description for the "Members only" button.
+     *
+     * @param mixed $product
+     */
+    public static function filterAddToCartDescription(string $description, $product = null): string
+    {
+        $productId = self::getProductIdFromMixedProduct($product);
+
+        if (! $productId || ! self::isMemberOnlyBlocked($productId)) {
+            return $description;
+        }
+
+        $name = is_object($product) && method_exists($product, 'get_name')
+            ? wp_strip_all_tags((string) $product->get_name())
+            : get_the_title($productId);
+
+        /* translators: %s: product name. */
+        return sprintf(__('View members-only item “%s”', 'sccc'), $name);
+    }
+
+    /**
+     * True when the product is member-only and the current user cannot buy it.
+     *
+     * Used by templates (shop card badge, single product note) and the button
+     * label filters above.
+     */
+    public static function isMemberOnlyBlocked(int $productId): bool
+    {
+        if ($productId <= 0 || self::isFrontendAdminBypassed()) {
+            return false;
+        }
+
+        if (self::currentUserIsScccMember()) {
+            return false;
+        }
+
+        return self::productHasAnyTag($productId, self::MEMBER_TAGS);
+    }
+
+    /**
+     * Data for the members-only note shown on the single product page in place
+     * of the add-to-cart form.
+     *
+     * Returns null when no note is needed (not a member-only product, or the
+     * current user is a member). The note adapts to who is looking:
+     * - guest:    sign in (returns to this product) + become a member
+     * - lapsed:   logged in with a past PMPro membership → renew
+     * - customer: logged in, never a member → become a member
+     *
+     * Presentation lives in resources/views/woocommerce/partials/member-only-notice.blade.php.
+     *
+     * @return array{state:string,heading:string,message:string,hint:string,actions:array<int,array{label:string,url:string,primary:bool}>}|null
+     */
+    public static function memberOnlyNoticeFor(int $productId): ?array
+    {
+        if (! self::isMemberOnlyBlocked($productId)) {
+            return null;
+        }
+
+        $signupUrl = ShopSettings::getMemberOnlySignupUrl();
+        $state = self::visitorState();
+
+        $actions = [];
+
+        if ($state === 'guest') {
+            $productUrl = (string) get_permalink($productId);
+
+            $hint = __('Already a member? Sign in to add it to your cart.', 'sccc');
+
+            $actions[] = [
+                'label'   => __('Sign in', 'sccc'),
+                'url'     => wp_login_url($productUrl !== '' ? $productUrl : ''),
+                'primary' => true,
+            ];
+
+            $actions[] = [
+                'label'   => __('Become a member', 'sccc'),
+                'url'     => $signupUrl,
+                'primary' => false,
+            ];
+        } elseif ($state === 'lapsed') {
+            $hint = __('Your membership is no longer active. Renew to add this item to your cart.', 'sccc');
+
+            $actions[] = [
+                'label'   => __('Renew membership', 'sccc'),
+                'url'     => $signupUrl,
+                'primary' => true,
+            ];
+        } else {
+            $hint = __('Join the club to add this item to your cart.', 'sccc');
+
+            $actions[] = [
+                'label'   => __('Become a member', 'sccc'),
+                'url'     => $signupUrl,
+                'primary' => true,
+            ];
+        }
+
+        return [
+            'state'   => $state,
+            'heading' => ShopSettings::getMemberOnlyHeading(),
+            'message' => ShopSettings::getMemberOnlyMessage(),
+            'hint'    => $hint,
+            'actions' => $actions,
+        ];
+    }
+
+    /**
+     * Who is looking at a member-only product: guest, lapsed member or customer.
+     */
+    private static function visitorState(): string
+    {
+        $userId = get_current_user_id();
+
+        if ($userId <= 0) {
+            return 'guest';
+        }
+
+        /*
+         * A logged-in non-member with any PMPro membership history (expired,
+         * cancelled) is treated as lapsed. Failed checkouts never get here:
+         * AbandonedSubscriberCleanup deletes those users.
+         */
+        if (function_exists('pmpro_getMembershipLevelsForUser')) {
+            $levels = pmpro_getMembershipLevelsForUser($userId, true);
+
+            if (! empty($levels)) {
+                return 'lapsed';
+            }
+        }
+
+        return 'customer';
+    }
+
+    /**
+     * Visibility rule (drives every hiding layer).
+     *
+     * - Member-only products: visible to everyone (purchase is blocked separately).
+     * - Supporter products: hidden from members.
+     * - Everything else: visible.
+     */
+    private static function canViewProduct(int $productId): bool
+    {
+        if (self::isFrontendAdminBypassed()) {
+            return true;
+        }
+
+        if (self::currentUserIsScccMember() && self::productHasAnyTag($productId, self::SUPPORTER_TAGS)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Purchase rule: whether the current user may buy the product.
+     *
+     * Visibility is handled separately by canViewProduct().
      */
     private static function isProductAllowedForCurrentUser(int $productId): bool
     {
@@ -515,7 +720,7 @@ final class ProductAccess
 
         /*
          * Member-tagged products:
-         * Only users with the sccc_member role can see/buy them.
+         * Only users with the sccc_member role can buy them (everyone can see them).
          */
         if ($hasMemberTag && ! $isMember) {
             return false;
@@ -542,7 +747,7 @@ final class ProductAccess
      */
     private static function appendAccessTaxQuery(array $taxQuery): array
     {
-        $restrictedTags = self::restrictedTagSlugsForCurrentUser();
+        $restrictedTags = self::hiddenTagSlugsForCurrentUser();
 
         if (empty($restrictedTags)) {
             return $taxQuery;
@@ -567,11 +772,14 @@ final class ProductAccess
     }
 
     /**
-     * Returns tag slugs that should be hidden from the current user.
+     * Returns tag slugs whose products should be hidden from the current user.
+     *
+     * Mirrors canViewProduct(): members don't see supporter items; nobody else
+     * has hidden tags (member-only items are visible, just not purchasable).
      *
      * @return array<string>
      */
-    private static function restrictedTagSlugsForCurrentUser(): array
+    private static function hiddenTagSlugsForCurrentUser(): array
     {
         if (self::isFrontendAdminBypassed()) {
             return [];
@@ -581,7 +789,7 @@ final class ProductAccess
             return self::SUPPORTER_TAGS;
         }
 
-        return self::MEMBER_TAGS;
+        return [];
     }
 
     /**
@@ -591,7 +799,7 @@ final class ProductAccess
      */
     private static function restrictedTermTaxonomyIdsForCurrentUser(): array
     {
-        $restrictedTags = self::restrictedTagSlugsForCurrentUser();
+        $restrictedTags = self::hiddenTagSlugsForCurrentUser();
 
         if (empty($restrictedTags) || ! taxonomy_exists('product_tag')) {
             return [];

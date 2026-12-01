@@ -2,11 +2,11 @@
 
 Custom WordPress theme for **[spacecitycarclub.com](https://spacecitycarclub.com)**, the website of Space City Car Club, a Houston-area open-class car club (all makes, models and years welcome).
 
-The theme powers the public site and much more: memberships, the member dashboard and garage, the member and business directories, sponsors, events, the merch shop and the club's internal admin tools.
+The theme powers the public site and much more: memberships, the member dashboard and garage, the member and business directories, sponsors, events, vendor applications and payments, car-show registration, the merch shop and the club's internal admin tools.
 
 | | |
 |---|---|
-| **Theme version** | `1.38` (source of truth: `style.css` → `Version:`) |
+| **Theme version** | `1.44` (source of truth: `style.css` → `Version:`) |
 | **Built on** | [Sage 11.0.1](https://roots.io/sage/) by Roots |
 | **Author** | Samir Joza — [samirjoza.dev](https://samirjoza.dev) |
 | **Repository** | [github.com/SamirJoza/spacecitycarclub](https://github.com/SamirJoza/spacecitycarclub) |
@@ -35,17 +35,19 @@ The theme powers the public site and much more: memberships, the member dashboar
 16. [Events](#events)
 17. [Shop (WooCommerce + Printify)](#shop-woocommerce--printify)
 18. [Sponsors](#sponsors)
-19. [Marketing attribution](#marketing-attribution)
-20. [Operational roles and admin access](#operational-roles-and-admin-access)
-21. [Admin dashboard ("Cockpit") and reports](#admin-dashboard-cockpit-and-reports)
-22. [Theme Settings (ACF options pages)](#theme-settings-acf-options-pages)
-23. [Security](#security)
-24. [Hooks and filters reference](#hooks-and-filters-reference)
-25. [Custom URLs and endpoints](#custom-urls-and-endpoints)
-26. [Conventions](#conventions)
-27. [Troubleshooting](#troubleshooting)
-28. [Roadmap](#roadmap)
-29. [Credits](#credits)
+19. [Vendors](#vendors)
+20. [Car shows](#car-shows)
+21. [Marketing attribution](#marketing-attribution)
+22. [Operational roles and admin access](#operational-roles-and-admin-access)
+23. [Admin dashboard ("Cockpit") and reports](#admin-dashboard-cockpit-and-reports)
+24. [Theme Settings (ACF options pages)](#theme-settings-acf-options-pages)
+25. [Security](#security)
+26. [Hooks and filters reference](#hooks-and-filters-reference)
+27. [Custom URLs and endpoints](#custom-urls-and-endpoints)
+28. [Conventions](#conventions)
+29. [Troubleshooting](#troubleshooting)
+30. [Roadmap](#roadmap)
+31. [Credits](#credits)
 
 ---
 
@@ -104,9 +106,11 @@ The theme expects these plugins. Versions are the ones currently used in local d
 | Advanced Custom Fields PRO | 6.8.5 | **Required.** Blocks, field groups, options pages |
 | Paid Memberships Pro | 3.8.1 | **Required.** Membership levels, checkout, renewals |
 | WooCommerce | 10.9.3 | Shop, My Account shell, event tickets checkout |
-| Event Booking Manager for WooCommerce (MagePeople, `mage-eventpress`) | 5.3.4 | Events (`mep_events`) |
-| Gravity Forms | 2.10.5 | Sponsor sign-up and other forms |
+| Event Booking Manager for WooCommerce (MagePeople, `mage-eventpress`) | 5.7 | Events (`mep_events`), car-show tickets, vendor shows |
+| Gravity Forms | 2.10.5 | Sponsor sign-up, vendor forms and car registration |
 | Gravity Forms Advanced Post Creation | 1.6.1 | Creates Sponsor posts from form entries |
+| Gravity Forms Stripe *(optional)* | checked at runtime | Card payments for vendor sign-up and car registration |
+| EmailOctopus for Gravity Forms *(optional)* | checked at runtime | Adds opted-in vendors to an EmailOctopus list |
 | Printify for WooCommerce | 3.2 | Pushes merch products and prices into WooCommerce |
 | SiteGround Speed Optimizer | — | Cache purged after each deploy (`wp sg purge`) |
 
@@ -276,34 +280,38 @@ spacecitycarclub/
 │   └── workflows/
 │       └── deploy-production.yml    SiteGround deploy on push to `production`
 ├── app/
-│   ├── Blocks/                      ACF Composer Gutenberg blocks
-│   │   └── Memberships/             Founding Hero, Tiers Grid
-│   ├── Fields/                      ACF field groups (CPTs, users, templates, Event Signup settings)
-│   ├── Options/                     "Theme Settings" options pages
+│   ├── Blocks/                      31 ACF Composer blocks (Memberships/ holds Founding Hero and Tiers Grid)
+│   ├── Fields/                      ACF field groups (CPTs, users, members, legal/video pages, event and vendor settings)
+│   ├── Options/                     "Theme Settings" options pages (incl. Vendor Settings, Car Show Settings)
 │   ├── Providers/                   ThemeServiceProvider (Acorn)
 │   ├── Support/                     Self-booting feature modules, loaded by setup.php
 │   │   ├── Access/                  Protected frontend paths
 │   │   ├── Admin/                   WordPress branding, admin config
 │   │   │   ├── Dashboard/           "Cockpit" rename, widgets, cleanup
-│   │   │   │   └── Reports/         Birthdays, Anniversaries, Cars, Veterans, Car Park, Trends
+│   │   │   │   └── Reports/         Birthdays, Anniversaries, Cars, Veterans, Car Park, Trends, Member List
 │   │   │   ├── UserRoles/           Operational roles, capabilities, admin access, admin bar
 │   │   │   └── Users/               Users list columns, bulk password reset, referral source
 │   │   ├── Auth/                    /logout/ route
 │   │   ├── Blog/                    Content Type taxonomy
 │   │   ├── CPT/                     Sponsors, Minutes, Leadership, FAQ, Testimonials, Thank You
+│   │   ├── CarShows/                Car-show rules, registration form, registered cars, event page
 │   │   ├── Dev/                     Local-only SSL / notice workarounds
 │   │   ├── FeaturedVehicles/        Monthly featured vehicle resolver, archive CPT, repository
+│   │   ├── Forms/                   Shared "neon glass" styling for vendor and car-show forms
 │   │   ├── GravityForms/            KLogger fix, Sponsor APC sync
-│   │   ├── Integrations/            PMPro ↔ WooCommerce glue, member lifecycle status
+│   │   ├── Integrations/            PMPro ↔ WooCommerce glue, member lifecycle, Stripe appearance
+│   │   ├── Leadership/              Shared leadership records and photo helpers
 │   │   ├── Marketing/               Referral tracking, Gravity Forms cookie population
 │   │   ├── Media/                   Force HTTPS media URLs
 │   │   ├── Members/                 Member context, directory, garage, bio, avatar, role sync
 │   │   ├── Memberships/             Founding cap, abandoned signup cleanup
+│   │   ├── Minutes/                 Minutes editor and record model
 │   │   ├── Navigation/              Per-menu-item role visibility
 │   │   ├── PMPro/                   Event (kiosk) signup flow
 │   │   ├── Security/                Strong passwords (+ parked no-auto-login module)
 │   │   ├── Taxonomies/              Business directory categories / services
-│   │   └── Woo/                     Product access, markup, shop nav/filters, event access, account extras
+│   │   ├── Vendors/                 Applications, approval, payment, exports, code-built forms
+│   │   └── Woo/                     Product access, markup, publish status, social sharing, shop nav/filters, event access, account extras
 │   ├── View/
 │   │   └── Composers/               Blade view composers
 │   ├── woocommerce/
@@ -311,6 +319,7 @@ spacecitycarclub/
 │   ├── setup.php                    Theme boot: supports, menus, sidebars, assets, module loader
 │   └── filters.php                  Small global filters
 ├── mage-event/
+│   ├── layout/                      Event page overrides: registration box + seat status (car shows)
 │   └── themes/                      MagePeople event template overrides (default-theme.php, smart.php)
 ├── public/
 │   └── build/                       Compiled assets, manifest.json, generated theme.json (committed)
@@ -320,11 +329,12 @@ spacecitycarclub/
 │   │   ├── editor.css               Block editor styles
 │   │   ├── tailwind-safelist.css    Classes generated in PHP
 │   │   ├── blocks/                  Per-block CSS entries (auto-discovered)
-│   │   ├── components/              Buttons, cards, header/footer nav, comments, Woo account/shop
-│   │   ├── layouts/                 Blog, single, minutes, events, checkout, thank-you, PMPro login…
-│   │   ├── tokens/                  colors.css, typography.css
+│   │   ├── components/              Buttons, cards, surfaces, section header, nav, comments, Woo account/shop/Stripe
+│   │   ├── layouts/                 Blog, single, minutes, MagePeople events, checkout, order received, thank-you, membership, PMPro
+│   │   ├── tokens/                  brand.css, colors.css, scale.css, typography.css
 │   │   └── utilities/               Gradients, text gradients
 │   ├── fonts/
+│   ├── gravity-forms/               Setup guides: README-vendors.md, README-car-shows.md
 │   ├── images/
 │   │   ├── logo.svg
 │   │   └── admin/                   Dashboard background
@@ -335,7 +345,7 @@ spacecitycarclub/
 │   │   └── components/              offcanvas.js, theme.js, sccc-event-grid-cleanup.js
 │   └── views/
 │       ├── blocks/                  Block templates
-│       ├── components/              main-nav, footer, legal, socials, alert
+│       ├── components/              main-nav, footer, legal, socials, alert, ui/ (surface, pill, chip, section header)
 │       ├── forms/                   Search form
 │       ├── layouts/                 app, blog, single, members, kiosk, video-background
 │       ├── partials/                Content partials, eyebrow, entry meta, cards…
@@ -384,6 +394,8 @@ spacecitycarclub/
    - Acts as the **module loader**. It `require_once`s every feature file in `app/Support/`, grouped by concern.
 3. ACF Composer autoloads everything in `app/Blocks`, `app/Fields` and `app/Options`. These don't need to be required.
 
+Subsystems with internal dependencies (Vendors, CarShows, Admin/UserRoles, Admin/Dashboard) load through their own `bootstrap.php`, which requires the individual classes and registers them in order.
+
 ### Support modules
 
 Each file in `app/Support/` is **self-booting**: it registers its own hooks at the bottom (e.g. `ClassName::register();`). Adding a feature means creating the file and adding one `require_once` line to `setup.php`.
@@ -398,19 +410,24 @@ Each file in `app/Support/` is **self-booting**: it registers its own hooks at t
 | `Auth/` | `/logout/` route |
 | `Blog/` | Content Type taxonomy (required, single term) |
 | `CPT/` | Custom post types and their admin UX |
+| `CarShows/` | Car-show rules, registration form, registered cars, event page output |
 | `Dev/` | Local-only SSL/notice workarounds |
 | `FeaturedVehicles/` | Monthly featured vehicle resolver, archive CPT, repository |
+| `Forms/` | Shared glass form styling (`GlassForms`) |
 | `GravityForms/` | KLogger fix, Sponsor post sync |
-| `Integrations/` | PMPro ↔ WooCommerce glue, member lifecycle status |
+| `Integrations/` | PMPro ↔ WooCommerce glue, member lifecycle status, Stripe appearance |
+| `Leadership/` | Shared leadership records and photo helpers |
 | `Marketing/` | Referral tracking, Gravity Forms cookie population |
 | `Media/` | Force HTTPS media URLs |
 | `Members/` | Member context, directory, garage, bio, avatar, veteran toggle, role sync |
 | `Memberships/` | Founding member cap, abandoned signup cleanup |
+| `Minutes/` | Minutes editor and record model |
 | `Navigation/` | Per-menu-item role visibility |
 | `PMPro/` | Event (kiosk) signup flow |
 | `Security/` | Strong password policy |
 | `Taxonomies/` | Business directory vocabularies (categories/services) |
-| `Woo/` | Product access, markup, shop nav and filters, event access, account extras |
+| `Vendors/` | Vendor applications, approval, payment, exports, code-built forms |
+| `Woo/` | Product access, markup, publish status, social sharing, shop nav and filters, event access, account extras |
 
 `Security/PmproCheckoutNoAutoLogin.php` and `Taxonomies/BusinessDirectoryTaxonomies.php` are present but intentionally **not loaded** (their `require_once` lines in `setup.php` are commented out).
 
@@ -445,22 +462,22 @@ Colors are defined as Tailwind v4 `@theme` variables in `colors.css`, with dark-
 
 Semantic aliases (`--color-card-bg`, `--color-input-*`, `--color-chip-*`, `--color-control-*` …) sit on top of the core tokens. **Components should use tokens, not hard-coded hex values.**
 
-`typography.css` defines a fluid Major Third type scale (`--text-h1` … `--text-h6`, `--text-body*`). It sets Space Grotesk for headings and Inter for body text.
+`typography.css` defines a fluid Major Third type scale (`--text-h1` … `--text-h6`, `--text-body*`). It sets Space Grotesk for headings and Inter for body text. `scale.css` holds the shape, depth, motion and layout values (radius, hairline borders, shadows, durations, easing, text measure), and `brand.css` owns the headline gradients and `--sccc-*` accent colours used by blocks.
 
 `utilities/gradients.css` is the single source for the hero and section gradients, in light and dark variants.
 
 ### Dark mode
 
-- Driven by the `.dark` class and a `data-theme` attribute on `<html>`, stored in `localStorage` under `scc-theme`.
-- An inline no-flash script in `layouts/app.blade.php` (mirrored in `header.php`) applies the theme before first paint.
-- `resources/js/components/theme.js` handles the toggle.
+- Driven by the `.dark` class and a `data-theme` attribute on `<html>`, stored in `localStorage` under `scc-theme` and mirrored in an `scc-theme` cookie so PHP can match server-rendered pieces (for example the Stripe card fields).
+- An inline no-flash script in the shared `partials/theme-boot.blade.php` (mirrored in `header.php`) applies the theme before first paint. Saved choice wins; otherwise the site starts dark.
+- `resources/js/components/theme.js` handles the toggle and keeps the cookie in sync.
 
 ### CSS organization (`resources/css/`)
 
-- `tokens/`: colors and typography.
+- `tokens/`: brand accents and gradients, colors, shape/depth/motion scale, typography.
 - `utilities/`: gradients and text gradients.
-- `components/`: buttons, cards, header nav, footer nav, comments, WooCommerce account and shop.
-- `layouts/`: page-level styles (blog, single, minutes, events, checkout, order received, membership confirmation, thank-you, PMPro login).
+- `components/`: buttons, cards, shared surfaces and controls, section headers, header/footer nav, comments, WooCommerce account/shop, product collection and Stripe payment.
+- `layouts/`: page-level styles (blog list and single, minutes, MagePeople event grid and single, checkout, order received, membership confirmation, thank-you, PMPro login).
 - `tailwind-safelist.css`: classes generated dynamically in PHP.
 
 Block-specific and template-specific CSS is scoped to a wrapper class. Some larger features keep their CSS inside the Blade partial (e.g. `partials/directory/styles.blade.php`).
@@ -504,6 +521,8 @@ All blocks are ACF Composer classes in `app/Blocks/`, with Blade views in `resou
 | **Memberships: Tiers Grid** | Pricing grid driven by selected PMPro levels |
 | **Sponsor Showcase** | Active sponsors as a static rail or weighted scroller |
 | **Sponsor Directory** | Active sponsors grouped by tier |
+| **Featured Vendors** | Paid vendors for the next (or a chosen) club show — logo grid or scrolling rail |
+| **Vendor Sign-up** | Public vendor page: new vs returning, open shows, the matching form |
 | **Sponsorship Signup** | Sponsor tier cards that hand off to a Gravity Form |
 | **Merch Product Promo** | Sidebar promo card for a selected WooCommerce product |
 | **Discord Invite** | Compact community invite card for sidebars |
@@ -556,17 +575,26 @@ All blocks are ACF Composer classes in `app/Blocks/`, with Blade views in `resou
 | Post type | Slug | Notes |
 |---|---|---|
 | Sponsors | `sponsor` | Tiers (`sponsor_tier`); start/end dates with a daily expiration cron; read-only **Source** attribution field; admin columns, filter and sort |
-| Minutes | `minutes` | Meeting minutes; `meeting_type` (Board / Committee / Membership) chosen by an ACF radio synced to the taxonomy; members-only single view |
-| Leadership | `leadership` | Linked user, category (`leadership_group`: Leadership Team, Officer, Board Member, Committee), position titles, display order, bio override |
+| Minutes | `minutes` | Board / Committee / Membership minutes; leader-based attendance, absentees, quorum, motions and action items; members-only single view |
+| Leadership | `leadership` | Linked user, category (`leadership_group`: Leadership Team, Officer, Board Member, Committee), position titles, Active/Former status, display order, bio override |
 | FAQ | `faq` | Question = title, answer = ACF; grouped by `faq_category` |
 | Testimonials | `testimonial` | Name = title, photo = featured image, quote + meta line in ACF |
 | Thank You | `thank_you` | Hierarchical landing pages at `/thank-you/…`; three visual styles (Nebula, Aurora, Signal) |
+| Vendors | `vendor` | Private, one per business (matched by email); business status plus per-show history; never public URLs |
+| Registered cars | `registered_car` | One per car paid into a car show; numbered per show; trashing cancels it without reusing the number |
 | Featured Vehicle archive | `sccc_feature_vehicle` | Admin-only. One record per month, created automatically by the resolver; supports force reset |
 
 **Additional taxonomies:**
 
 - `content_type` on posts: required, exactly one term, and terms are managed by admins only.
 - `sccc_event_flag` on events: see [Events](#events).
+- `vendor_type` on vendors: color-coded business categories (Food & Beverage, Automotive Parts, Detailing, Services, Apparel, Art & Photography, Other). The colour is term meta with a per-type default.
+
+### Minutes and leadership
+
+Board and Committee minutes record attendance by ticking leaders rather than typing names; the leader's name and role are copied onto the minutes when they are saved, so old minutes stay historically accurate. They also capture absentees and quorum (default: a majority, filterable), Presided By / Recorded By, motions with Moved / Seconded By and vote counts, action-item owners, and carry open action items forward from the previous meeting of the same type. Membership minutes keep a total attendee count only. Minutes saved without a title get one from the meeting type and date.
+
+Leadership records carry an Active / Former status and an optional term-end date. Former leaders remain on old minutes but disappear from the Leadership block and from new attendance lists. Shared record and photo helpers live in `app/Support/Leadership/Leaders.php`.
 
 ---
 
@@ -669,7 +697,13 @@ Other event pieces:
 
 - Front-end cleanup: empty registration notices are hidden, and seat counts show only when enabled per event.
 - Event grid cleanup JS hides "Price: Free" labels.
-- Template overrides live in `mage-event/themes/`.
+- Template overrides live in `mage-event/themes/` and `mage-event/layout/`.
+
+### Club shows (vendors and cars)
+
+The **Club Show** settings on an event — the `Club Show` box in the Classic editor or the **Vendors** step in MagePeople's Modern editor — mark one of our own shows and control vendor applications: whether applications are open, the vendor fee, flat vs booth-type pricing, whether food vendors are allowed, and the application deadline. Only events with this switched on appear in vendor forms, blocks and exports.
+
+Car shows are recognised by taxonomy instead: Category *Car Show* plus Organizer *Space City Car Club*. On those events the MagePeople ticket box is replaced by car registration. See [Vendors](#vendors) and [Car shows](#car-shows).
 
 ### Onsite (kiosk) event signup
 
@@ -685,17 +719,20 @@ The kiosk flow lets visitors join on shared tablets at shows:
 
 ## Shop (WooCommerce + Printify)
 
-- **Product access by tag:**
-  - `sccc-member` / `member`: visible and purchasable only by `sccc_member` users.
-  - `sccc-supporter` / `supporter`: only for guests and non-member shoppers.
-  - Enforced across queries, REST/Store API, related products, cart and single product pages.
+- **Product access by tag** (`Woo/ProductAccess.php`):
+  - `sccc-member` / `member`: visible to everyone, purchasable only by `sccc_member` users. Non-members see a "Members only" chip and button on cards, and on the product page a note replaces the add-to-cart form: guests get Sign in + Become a member, lapsed members get Renew membership, other shoppers get Become a member. Copy and the sign-up page (default `/signup/`) are in Theme Settings → Shop Settings.
+  - `sccc-supporter` / `supporter`: only for guests and non-member shoppers (hidden from members).
+  - Visibility (`canViewProduct()`) and purchase (`isProductAllowedForCurrentUser()`) are separate rules. Purchase is enforced on the server across `is_purchasable`, add-to-cart validation, the cart and the Store API.
 - **Markup:** Theme Settings → Shop Settings (`sccc_shop_markup_percent`) marks up Printify prices on simple products and variations.
   - Prices are rounded **up** to the next $0.50.
   - The original base price is stored, so republishing from Printify doesn't compound the markup.
   - Opt out per product with `_sccc_disable_shop_markup`.
+- **Printify publishing:** products created through the WooCommerce REST API (Printify's sync) are saved as drafts, and later republishes keep the product's current WordPress status. Switch off with `sccc/printify/control_product_status`.
+- **Social sharing:** Jetpack Social no longer auto-posts products. Tick a connection in the product editor to share that product; the choice is stored in `_sccc_social_share_opt_in`. Blog posts still auto-share.
 - **Navigation:** a category nav row inside the sticky header on shop pages, plus styled breadcrumbs.
-- **Filters:** search, department, price, and color/size filters that work with Printify variation meta (`sccc_filter_colors`, `sccc_filter_sizes`).
-- **Templates:** custom archive, product card, single product (with a gallery fix for Printify), checkout, order received, and membership checkout fields.
+- **Filters:** search, department, price, and colour/size filters that work with Printify variation meta (`sccc_filter_colors`, `sccc_filter_sizes`), including colour swatches (`ProductSwatches`).
+- **Checkout:** the Stripe Payment Element is styled through Stripe's Appearance API to match the checkout fields, in light or dark from the `scc-theme` cookie (`StripePaymentElementAppearance`).
+- **Templates:** custom archive, product card, single product (with a gallery fix for Printify), checkout, order received, and membership checkout fields. The core Product Collection block reuses the shop card styling.
 
 ---
 
@@ -710,6 +747,52 @@ The kiosk flow lets visitors join on shared tablets at shows:
   - Sponsor Showcase, Sponsor Directory, Sponsorship Signup and Trust blocks.
   - A styled sponsor single page with a global CTA (Theme Settings → Sponsor Single CTA).
 - An **Active Sponsors** dashboard widget shows counts per tier.
+
+---
+
+## Vendors
+
+Vendor applications, approval and payment are a self-contained subsystem in `app/Support/Vendors/`, with fields in `app/Fields/Vendor.php`, `EventVendorSettings.php` and `VendorTypeSettings.php`, settings in `app/Options/VendorSettings.php`, and the **Vendor Sign-up** and **Featured Vendors** blocks. The staff guide is [resources/gravity-forms/README-vendors.md](resources/gravity-forms/README-vendors.md).
+
+### Data model
+
+- One **`vendor`** post per business (private, no public URL), matched by normalised email so a returning vendor is never duplicated. "Vendor since" is the record's creation date.
+- **Business status:** Pending review → Approved vendor (can sign up for future shows) / Rejected (a reason is required and emailed) / Do not re-invite (online sign-up refused, no email).
+- **Show history** is an ACF repeater, one row per show: Pending review → Awaiting payment (fee locked at approval) → Active, or Declined / Cancelled.
+- Derived, sortable meta (`_vendor_active_show_id`, `_vendor_last_show_date`, `_vendor_type_name`, …) is rebuilt by `Vendors::syncIndexes()` whenever a vendor or show is saved.
+
+### Workflow
+
+1. **New vendor** fills the four-page Vendor Application. The form enforces one vendor per email, that the chosen show is still open, and that food vendors only apply to shows that allow food. On submit it creates the vendor (Pending review), copies every answer into its fields, imports the logo and photos into the Media Library, and adds a pending show row.
+2. **Staff approve** the record. Pending show rows become Awaiting payment with the fee locked, and the vendor is emailed a private link.
+3. **Returning vendors** do not re-apply: they enter their email on the short Returning Vendor form and are emailed a personal sign-up link, which proves they own the address on file. Pending, rejected and blocked vendors get a friendly stop instead.
+4. **Vendor pays** through the private link with Stripe. The show row becomes Active, the paid details are stored, and the vendor and staff get confirmation emails.
+5. **Staff tools:** the Vendors list shows logo, type colour, status, shows, last show date, contact and vendor since, with filters and sorting; per-show **CSV** and **logo ZIP** exports; a Vendor record box to resend the sign-up link; a pending-count bubble; and editable type colours under Vendors → Vendor Types.
+
+### Forms are code, not editor content
+
+`VendorForms` creates and maintains all three Gravity Forms plus their Stripe and EmailOctopus feeds. Change the definition in code and bump `VendorForms::SCHEMA_VERSION`, or click **Sync vendor forms** at the top of Theme Settings → Vendor Settings. Code is the source of truth: edits made in the form editor are replaced on the next sync.
+
+### Settings and front end
+
+- **Vendor Settings:** public vendor page, payment page, staff notification email, EmailOctopus list, approval-email note, food-vendor message and "no shows open" message.
+- **Per show:** the Club Show box/step on the event (applications open, fee, booth prices, food allowed, deadline).
+- **Front end:** the **Vendor Sign-up** block on the vendor page (`?vendor_signup=returning` or `=new` preselects a path) and the **Featured Vendors** block for paid vendors who allow featuring. Both forms and buttons share the glass styling from `app/Support/Forms/GlassForms.php`.
+
+---
+
+## Car shows
+
+Car registration lives in `app/Support/CarShows/`, with event page overrides in `mage-event/layout/registration.php` and `seat_status.php`, settings in `app/Options/CarShowSettings.php`, and the `registered_car` admin list. The staff guide is [resources/gravity-forms/README-car-shows.md](resources/gravity-forms/README-car-shows.md).
+
+- **What counts as a car show:** a published MagePeople event whose Category (`mep_cat`) is "Car Show" and whose Organizer (`mep_org`) is "Space City Car Club". Every other event keeps MagePeople's normal ticket box.
+- **Prices and capacity** come from the event's own Ticket & Pricing tickets: each enabled ticket type is a registration option (name, price per car), its quantity is how many cars that option allows (0 = unlimited), and its sale-end date closes that option (early bird). Registration closes when the show starts.
+- **The form:** owner details once (pre-filled for logged-in users from their account, WooCommerce or PMPro billing), then 1–10 cars, then the registration option on sale. The total is always cars × the server-side ticket price; nothing about price is trusted from the browser.
+- **After payment:** one `registered_car` record per car, numbered per show in payment order (numbers are never reused), owner confirmation plus a staff copy, and an optional note from Car Show Settings. Trashing a car cancels it.
+- **Admin:** Registered Cars is filterable by show with a per-show CSV export; staff can add walk-up cars by hand, which get the next number.
+- **On the event page:** the ticket box becomes "Register your car" (or a closed/full message), the seat box becomes "Cars registered", and a "Vendors wanted" card appears when the show accepts vendors.
+- **Settings:** Car Show Settings holds the staff email, confirmation note, closed and full messages, and the form sync status.
+- **Filters:** `sccc_is_car_show`, `sccc_car_show_category_names`, `sccc_car_show_organizer_names`, `sccc_car_ticket_price`.
 
 ---
 
@@ -738,7 +821,7 @@ Club officers get focused staff roles instead of full admin. These are separate 
 **Custom capabilities:**
 
 - Dashboard and reports: `sccc_view_dashboard`, `sccc_use_dashboard_widgets`, `sccc_view_reports`.
-- Content: `sccc_manage_content`, `sccc_manage_minutes`, `sccc_edit_shared_club_content` (Minutes, Sponsors, Testimonials, Leadership, Thank You), `sccc_manage_featured_vehicles`, `sccc_manage_faq`.
+- Content: `sccc_manage_content`, `sccc_manage_minutes`, `sccc_edit_shared_club_content` (Minutes, Sponsors, Testimonials, Leadership, Thank You, Vendors, Registered Cars), `sccc_manage_featured_vehicles`, `sccc_manage_faq`.
 - Members, finance and shop: `sccc_manage_members`, `sccc_view_finance`, `sccc_manage_shop`.
 - Events: `sccc_manage_events`, `sccc_view_events`, `sccc_edit_events`, `sccc_create_events`.
 
@@ -769,6 +852,7 @@ Widgets require `sccc_use_dashboard_widgets`:
 | Veterans / First Responders | Military first, then first responders |
 | SCCC Car Park | Top 10 makes, with drill-down into models; cached 6 hours |
 | Membership Trends | Active vs inactive, signups and expirations over time (Chart.js) |
+| Member List | Current members (Active + Grace) with number, level, member-since and expiration; filters, sorting and a print sheet |
 
 Report widgets have **Print list** views, clean HTML you can save as PDF from the browser.
 
@@ -792,7 +876,9 @@ The **Theme Settings** menu in wp-admin has these child pages:
 | Business Directory CTA | "Own a business? Get listed" section |
 | FAQ Help CTA | "Still have questions?" section |
 | Sponsor Single CTA | CTA under sponsor single pages |
-| Shop Settings | Merch markup percentage |
+| Shop Settings | Merch markup percentage; members-only product note (heading, message, sign-up page) |
+| Vendor Settings | Vendor and payment pages, staff email, EmailOctopus list, message copy, form sync |
+| Car Show Settings | Staff email, confirmation note, closed/full messages, form sync |
 
 **Also in wp-admin:**
 
@@ -809,6 +895,8 @@ The ACF field-group editor UI is hidden (`acf/settings/show_admin`). Field group
   - At least 8 characters (12+ recommended), with upper, lower, number and special characters, and no spaces.
   - Enforced server-side for WooCommerce, PMPro, WordPress registration, password reset and profile updates, with a live strength helper.
 - **Access control:** protected frontend paths, members-only events and products, members-only minutes and directory, and role-based menu items.
+- **Payments:** vendor and car-show totals are always recalculated on the server from event settings and ticket data; the browser only chooses which option is purchased.
+- **Vendor links:** private sign-up/payment links are scoped to one vendor, expire after 30 days and can be reissued from the Vendor record box. They are never exposed publicly.
 - **Coding standards:**
   - All output is escaped and all input sanitized.
   - Nonces and capability checks guard every admin action, AJAX call and form post.
@@ -833,6 +921,11 @@ All custom hooks use the `sccc_` prefix.
 | `sccc_dashboard_layout_template_user_id` | Template user for the default Dashboard layout |
 | `sccc_admin_dashboard_background_blur` | Dashboard background blur |
 | `sccc_gf_cookie_population_map` | Gravity Forms URL/cookie population keys |
+| `sccc_is_car_show` / `sccc_car_show_category_names` / `sccc_car_show_organizer_names` | Which events count as car shows |
+| `sccc_car_ticket_price` | Adjust a ticket type's price used for car registration |
+| `sccc/minutes/quorum_required` / `sccc/minutes/group_categories` | Minutes quorum and the leadership groups treated as a meeting body |
+| `sccc/printify/control_product_status` | Turn off Printify draft/status handling |
+| `sccc_product_swatches` / `sccc_swatch_palette` | Override shop colour swatches and palette |
 | `sccc_sponsor_gf_source_field_id` / `sccc_sponsor_gf_source_input_names` | Sponsor form source field detection |
 | `sccc_sponsor_source_prefer_marketing_cookie` | Cookie vs form field priority (default: cookie) |
 | `sccc_business_directory_categories` / `sccc_business_directory_services` | Extend business vocabularies |
@@ -852,6 +945,9 @@ All custom hooks use the `sccc_` prefix.
 - `sccc_print_birthdays`, `sccc_print_anniversaries`, `sccc_print_cars`, `sccc_print_veterans`
 - `sccc_car_park_refresh` (plus the Car Park print action)
 - `sccc_force_reset_featured_vehicle`
+- `sccc_vendor_send_link`, `sccc_vendor_forms_sync`
+- `sccc_vendor_export_csv`, `sccc_vendor_export_logos`
+- `sccc_car_registration_sync`, `sccc_registered_cars_csv`
 
 **Cron events:**
 
@@ -867,6 +963,8 @@ All custom hooks use the `sccc_` prefix.
 | `/logout/` | Nonce-safe logout that redirects home (`Auth/PrettyLogout.php`) |
 | `/my-account/membership/` | PMPro membership tab in My Account |
 | `/event-signup/`, `/event-signup-complete/`, `/event-membership-checkout/` | Kiosk signup flow |
+| `/{vendor-page}/` | Public vendor page with the Vendor Sign-up block (`?vendor_signup=returning` / `new` preselects a path) |
+| `/{vendor-payment-page}/?vendor=ID&vendor_token=…` | Personal vendor sign-up/payment link emailed after approval (30-day token) |
 | `/thank-you/…` | Thank You CPT |
 | `?referral_source=…` | Marketing attribution |
 
@@ -892,7 +990,8 @@ After adding or changing rewrite rules, **flush permalinks**: Settings → Perma
 - Keep business logic in `app/` (Support classes, composers, block classes) and markup in Blade.
 - Use design tokens instead of hard-coded colors, and scope component CSS to a wrapper class.
 - Use `sccc_` / `SCCC` prefixes for hooks, options, meta keys, CSS classes and handles.
-- New Support modules must be self-booting and added to `app/setup.php`.
+- New Support modules must be self-booting and added to `app/setup.php`. Subsystems with internal load order use a `bootstrap.php`.
+- **Vendor and car-show Gravity Forms are defined in code** (`VendorForms`, `CarRegistrationForm`), not in the form editor. Change the definition and bump its `SCHEMA_VERSION` (or use the sync button on the matching settings page).
 - Don't add new frameworks (jQuery, Alpine, React…) without discussion.
 
 ### AI tooling
@@ -907,6 +1006,10 @@ The `.cursor/` folder contains the project rules, commands and task skills used 
 |---|---|
 | Styles/JS missing or pointing at `localhost:5173` | A stale `public/hot` file exists. Stop `npm run dev` or delete `public/hot`, then `npm run build` |
 | New block not appearing | Check that the class is in `app/Blocks/` and run `wp acorn optimize:clear` in the Site shell |
+| Vendor forms missing or out of date | Theme Settings → Vendor Settings → **Sync vendor forms** |
+| Car registration form missing or out of date | Theme Settings → Car Show Settings → **Sync car registration form** |
+| Car registration not shown on an event | The event's Category must be *Car Show* and its Organizer *Space City Car Club* |
+| Vendor link says it is invalid | Private links expire after 30 days; resend from the Vendor record box |
 | `/logout/` or `/my-account/membership/` returns 404 | Flush permalinks |
 | `KLogger.php` error with Gravity Forms locally | Already handled by `GravityForms/GravityFormsKLoggerBootstrap.php` |
 | `getimagesize()` SSL errors locally | Handled by `Dev/LocalSslStreamBypass.php` (local environment only) |
@@ -919,7 +1022,7 @@ The `.cursor/` folder contains the project rules, commands and task skills used 
 
 ## Roadmap
 
-See **[`TODO.md`](TODO.md)** for the prioritized backlog. Top priority: the **vendor application page**.
+See **[`TODO.md`](TODO.md)** for the prioritized backlog. Note that its top priority, the vendor application page, has since shipped — see [Vendors](#vendors) and [Car shows](#car-shows).
 
 See **[`CHANGELOG.md`](CHANGELOG.md)** for release history.
 

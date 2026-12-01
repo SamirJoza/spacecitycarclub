@@ -14,6 +14,20 @@ Format below is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1
 
 ---
 
+## [1.44] - 2026-12-01
+
+### Changed
+
+- **Member-only products are now public** (`app/Support/Woo/ProductAccess.php`): products tagged `sccc-member` / `member` are no longer hidden from guests and non-member shoppers. They appear in the shop, category pages, search, the Product Collection block, related products and upsells, and their product pages open instead of redirecting to the shop. Only members can still buy them. `ProductAccess` now has two separate rules: `canViewProduct()` drives every hiding layer (queries, SQL safety net, Store API list, related products, direct URL), and `isProductAllowedForCurrentUser()` keeps driving every purchase layer (`is_purchasable`, add-to-cart validation, cart check). Hand-built add-to-cart URLs and Store API calls are still refused for non-members. Supporter products (`sccc-supporter` / `supporter`) stay hidden from members as before.
+- **"Members only" button label** for non-members on member-only products, on shop cards and in the Product Collection block (`woocommerce_product_add_to_cart_text` / `_description` filters). It links to the product page.
+
+### Added
+
+- **Members-only note on the product page** (`resources/views/woocommerce/partials/member-only-notice.blade.php`, new; wired into `content-single-product.blade.php`): replaces the add-to-cart / variation form for non-members. Price, gallery and description stay visible. The buttons depend on who is looking: guests get **Sign in** (returns to the product after login) and **Become a member**; logged-in users with a past PMPro membership get **Renew membership**; other logged-in shoppers get **Become a member**. Data comes from `ProductAccess::memberOnlyNoticeFor()`.
+- **"Members only" chip** on shop cards for non-members (`content-product.blade.php`), top-left so it never collides with the Sale badge.
+- **Shop Settings → Members-only products** (`app/Options/ShopSettings.php`): note heading, note message and the "Become a member" page. Empty values fall back to the defaults; the sign-up link falls back to `/signup/`.
+- `resources/css/components/woocommerce-member-only.css` (new): chip variant and note layout, using `.sccc-surface` and `.btn` for the shell and buttons.
+
 ## [1.43] - 2026-10-15
 
 ### Added
